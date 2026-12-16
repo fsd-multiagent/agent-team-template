@@ -40,9 +40,8 @@ from sdlc.core.sprint_status import merge_sprint_status
 from sdlc.ports import AdapterError, StepKey
 from sdlc.store import RunStore, list_runs
 
-# The first login in the real pipeline's `owners` (a placeholder until init_project.py runs).
-_PIPELINE = Path(__file__).resolve().parents[2] / "sdlc" / "pipeline.yaml"
-OWNER = yaml.safe_load(_PIPELINE.read_text())["settings"]["owners"][0]
+# The first login in the project's `owners` (a placeholder until init_project.py runs).
+OWNER = yaml.safe_load(pipeline_text())["settings"]["owners"][0]
 BLOCK = """```yaml
 depends_on: []
 touches: [web/src/ean/]

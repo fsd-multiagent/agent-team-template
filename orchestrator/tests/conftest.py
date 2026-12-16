@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,12 +16,20 @@ from sdlc.ports import Ports
 ORCH = Path(__file__).resolve().parents[1]
 REPO = ORCH.parent
 FIXTURES = ORCH / "tests" / "fixtures" / "dryrun"
-PIPELINE_PATH = REPO / "sdlc" / "pipeline.yaml"
+# The project's own pipeline, which the owner may tune (tests/test_project_pipeline.py checks it).
+PROJECT_PIPELINE_PATH = REPO / "sdlc" / "pipeline.yaml"
+# A frozen copy of the template's pipeline: the tests pin its stages and settings, so they must not
+# depend on the project's tuning.
+PIPELINE_PATH = ORCH / "tests" / "fixtures" / "pipeline-reference.yaml"
 PROMPTS = REPO / "sdlc" / "prompts"
+_OWNERS = re.compile(r"^  owners: .*$", re.M)
 
 
 def pipeline_text() -> str:
-    return PIPELINE_PATH.read_text(encoding="utf-8")
+    """The reference pipeline, with the project's `owners` line (the dry-run fixtures use it)."""
+    text = PIPELINE_PATH.read_text(encoding="utf-8")
+    owners = _OWNERS.search(PROJECT_PIPELINE_PATH.read_text(encoding="utf-8"))
+    return _OWNERS.sub(owners.group(0), text) if owners else text
 
 
 @pytest.fixture
