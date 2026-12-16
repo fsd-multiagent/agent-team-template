@@ -18,7 +18,16 @@ It is built on [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) (v6.12.4, in
 
 ## Start a new project
 
-You need: Git and `gh` (signed in), Python 3.12+ and [uv](https://docs.astral.sh/uv/), Node.js 20+, and Claude Code signed in with a Claude subscription.
+You need these on the machine that runs the orchestrator, because the gates run their commands there, not in CI:
+
+| Tool | Needed for |
+|---|---|
+| Git and `gh` (signed in) | Branches, worktrees, PRs, issues |
+| Python 3.12+ and [uv](https://docs.astral.sh/uv/) | The orchestrator and its tests |
+| Node.js 20+ | Installing and updating BMAD (`npx bmad-method install`) |
+| Claude Code, signed in with a Claude subscription | Every agent step |
+| [Terraform](https://developer.hashicorp.com/terraform/install) 1.x | Stage 6: the `terraform_plan` gate runs `fmt`, `init -backend=false`, `validate` and `test` offline, so no cloud account is needed. Without `terraform` on `PATH` the gate fails and the stage escalates. If your product has no infrastructure, remove the `infra` stage from `sdlc/pipeline.yaml` and the `terraform_plan` list from `AGENTS.md` instead |
+| Your product's toolchain (for example a JDK, Node, Go) | The `tests` gate, once you add the product's commands to the `sdlc-commands` block in `AGENTS.md`. Install each tool before adding its command |
 
 1. **Create your repo** from this template ("Use this template" on GitHub, or `gh repo create my-app --template <this repo> --public --clone`). Use a public repo or a paid plan: auto-merge and rulesets need one.
 2. **Fill in the placeholders:** `python3 scripts/init_project.py --name my-app --owner <your-github-login>`. It sets the project name and makes you the only login allowed to start issue runs. `--check` lists what is left.
