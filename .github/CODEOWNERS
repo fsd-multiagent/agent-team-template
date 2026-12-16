@@ -1,0 +1,11 @@
+# Files that decide what the agents may do and how their work is gated (ADR 0004, ADR 0021).
+# scripts/init_project.py puts your login here. It takes effect only if "Require review from Code Owners" is
+# turned on in the ruleset for main. Turning it on stops auto-merge for every agent PR that
+# touches these paths until the owner approves it.
+/.github/CODEOWNERS @your-github-login
+/.github/workflows/ @your-github-login
+/AGENTS.md @your-github-login
+/CLAUDE.md @your-github-login
+/.claude/ @your-github-login
+/sdlc/ @your-github-login
+/orchestrator/ @your-github-login
