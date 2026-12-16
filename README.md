@@ -10,12 +10,13 @@ It runs on [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) v6.12.4 (already
 
 1. [How it works](#how-it-works)
 2. [Set up a new project](#set-up-a-new-project)
-3. [During a run](#during-a-run)
-4. [Your decisions, and how to make them](#your-decisions-and-how-to-make-them)
-5. [How automatic can it be?](#how-automatic-can-it-be)
-6. [After the first version](#after-the-first-version)
-7. [Things that go wrong](#things-that-go-wrong)
-8. [Reference](#reference)
+3. [Run the SDLC, step by step](#run-the-sdlc-step-by-step)
+4. [During a run](#during-a-run)
+5. [Your decisions, and how to make them](#your-decisions-and-how-to-make-them)
+6. [How automatic can it be?](#how-automatic-can-it-be)
+7. [After the first version](#after-the-first-version)
+8. [Things that go wrong](#things-that-go-wrong)
+9. [Reference](#reference)
 
 ## How it works
 
@@ -79,7 +80,25 @@ You also need a machine that stays on: a full run takes from hours to several da
    - Turn "extra usage" off in your Claude account, so a usage limit pauses the run instead of buying credits.
    - Make sure `ANTHROPIC_API_KEY` is not set; the orchestrator refuses to start with it.
    - For long runs, `claude setup-token` creates a token that won't expire mid-run; export it as `CLAUDE_CODE_OAUTH_TOKEN`.
-10. **Start:** in a terminal you can leave open, `cd orchestrator && uv run sdlc run`.
+10. **Start:** follow the next section.
+
+## Run the SDLC, step by step
+
+Once the spec is written and setup steps 4–9 are done. All commands run from `orchestrator/`.
+
+1. **Check once more that you're ready:**
+   - `python3 ../scripts/init_project.py --check` shows no placeholders left (only "to write by hand" lines for files you've decided to leave);
+   - `git status` is clean and `main` is pushed: the orchestrator refuses to start otherwise.
+2. **Start the run** in a terminal you can leave open (or in `tmux` or `screen`): `uv run sdlc run`. A preflight first checks `claude`, `git`, `gh`, your sign-ins and the clean checkout, and names anything missing.
+3. **Planning (stages 1–5) runs without you**, typically in one to a few hours. Follow it with `uv run sdlc status` in a second terminal. It ends with one PR holding the brief, PRD, UX, architecture and stories, which merges by itself.
+4. **When the planning PR merges, pause:** `uv run sdlc pause`. Read the PRD and the architecture under `_bmad-output/planning-artifacts/`. If something is wrong, fix the spec and ask Claude Code to run `/bmad-correct-course` before any code is written: that's far cheaper than fixing it later.
+5. **Resume until the first scaffold story merges** (`uv run sdlc resume <run-id>`; the run id is in `sdlc status`), then **pause again** and set up the test commands ([how](#setting-up-the-test-commands-after-planning)). Resume. Stories that started before your commands merged keep the old checks; with `max_parallel: 1` that's only the scaffold story itself.
+6. **Infrastructure (stage 6)**, if you kept it: when its PR merges, do the cloud setup and `terraform apply` whenever you're ready. Only deploying waits for it: the agents' own checks need no live cloud.
+7. **Stories run by themselves:** code, tests, reviews, merge, docs. Answer any `escalation` issue or `owner-review` PR as described in [Your decisions](#your-decisions-and-how-to-make-them). Each escalation stops only its own story; the others continue.
+8. **It's finished** when `uv run sdlc status` shows every scope `passed` and the command has exited with code 0 (2 means something is escalated or waits for you). Open the README section "Run it on your computer" that the agents wrote, and try the app.
+9. **Clean up** the story working copies in `../<repo>-worktrees/` (see [Things that go wrong](#things-that-go-wrong)).
+
+If your computer restarts or the terminal closes mid-run, nothing is lost: run `uv run sdlc resume <run-id>`.
 
 ## During a run
 
@@ -114,8 +133,8 @@ The run stops and waits for you only at these points. When one needs a developer
 
 The agents' code is checked by the commands in the `sdlc-commands` block of `AGENTS.md`. At the start that block holds only the orchestrator's own tests, because your app's stack doesn't exist yet. Only you can change the block, so agents can't weaken the checks on their own work.
 
-1. When the planning PR merges, run `uv run sdlc pause`. Stories that started before your change keep the old checks, so don't wait.
-2. Once the first scaffold story has merged (the app builds), ask Claude Code: *"Read the architecture and the code on main, and propose the build, lint and test commands for the `sdlc-commands` block in AGENTS.md. Each command must pass on main. Follow the rules above the block."*
+1. Wait until the first scaffold story has merged (the app builds), then run `uv run sdlc pause`. Stories that start before your change keep the old checks, so pause promptly.
+2. Ask Claude Code: *"Read the architecture and the code on main, and propose the build, lint and test commands for the `sdlc-commands` block in AGENTS.md. Each command must pass on main. Follow the rules above the block."*
 3. Check that each proposed command runs and passes in your terminal, then commit the change to `main` yourself.
 4. `uv run sdlc resume <run-id>`.
 
