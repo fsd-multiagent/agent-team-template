@@ -1,100 +1,204 @@
 # Agent team template
 
-A GitHub template for building a product with an automated team of AI agents. You write the spec and make a few owner decisions; the agents do the analysis, requirements, UX, architecture, stories, code, tests, reviews and docs, and Zamolxe (Orchestrator) runs them, checks every gate and merges through pull requests.
+Build an app with a team of AI agents. You write what you want (the spec) and make a few owner decisions. The agents do the rest: analysis, requirements, UX, architecture, stories, code, tests, reviews and documentation. Zamolxe (Orchestrator) runs them, checks their work at every step, and merges it through pull requests on GitHub.
 
-It is built on [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) (v6.12.4, installed in `_bmad/` and `.claude/skills/`) and Claude Code. It was extracted from a project where this team built a web app over 32 stories, so the factory is used in practice. The product code is not included.
+It runs on [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) v6.12.4 (already installed in `_bmad/` and `.claude/skills/`) and Claude Code. It was extracted from a project where this team built a web app over 32 stories. The app itself is not included.
 
-## What you get
+**Who this is for:** you can install tools, use a terminal and GitHub, and set up cloud accounts. You don't need to be a developer: the agents write and review the code. Where a decision needs a developer's judgement, this README says how to get Claude Code to explain it and propose the fix.
 
-| Part | Where |
+## Contents
+
+1. [How it works](#how-it-works)
+2. [Set up a new project](#set-up-a-new-project)
+3. [Run the SDLC, step by step](#run-the-sdlc-step-by-step)
+4. [During a run](#during-a-run)
+5. [Your decisions, and how to make them](#your-decisions-and-how-to-make-them)
+6. [How automatic can it be?](#how-automatic-can-it-be)
+7. [After the first version](#after-the-first-version)
+8. [Things that go wrong](#things-that-go-wrong)
+9. [Reference](#reference)
+
+## How it works
+
+One command, `sdlc run`, takes your spec through 9 stages:
+
+| Stage | Who | Produces |
+|---|---|---|
+| 1. Analysis | Pompiliu (Analyst) | Product brief |
+| 2. Requirements | Onofrei (PM) | PRD with acceptance criteria |
+| 3. Design | Safta (UX Designer); Veronel (Security & Compliance) reviews the PRD | UX design and experience docs |
+| 4. Architecture | Loredan (Architect); Veronel reviews it | Architecture and decision records (ADRs) |
+| 5. Breakdown | Onofrei (PM), then Loredan checks readiness | Epics and stories. All planning merges as one PR |
+| 6. Infrastructure | Pacala (DevOps) | Terraform, deployment files, CI/CD workflows |
+| 7. Build, per story | Marghioala (Developer), Eufrosina (QA), then Filofteia (Code Reviewer) and Veronel in parallel | Code and tests, up to 3 fix rounds. Up to 3 stories in parallel |
+| 8. Integrate | Zamolxe | Rebase, tests again, PR; merges itself when CI is green |
+| 9. Learn | Aglaia (Knowledge Keeper) | Docs kept in step with the code; a retrospective per epic |
+
+Each agent step is a separate Claude Code process. Every result is a commit, a PR, a verdict file or a GitHub issue, so you can follow everything on GitHub. Guardrails stop the agents from pushing to `main`, running `terraform apply`, opening SSH sessions or calling an external system you haven't approved. `docs/automation-plan.md` explains the whole design.
+
+## Set up a new project
+
+### What you need
+
+On the machine that runs the orchestrator (the checks run their commands there, not in CI):
+
+| Tool | Why |
 |---|---|
-| 6 BMAD agents: Pompiliu (Analyst), Onofrei (PM), Safta (UX Designer), Loredan (Architect), Marghioala (Developer), Eufrosina (QA) | `.claude/skills/`, renamed and tuned by `_bmad/custom/*.toml` |
-| 4 custom agents: Veronel (Security & Compliance), Pacala (DevOps), Filofteia (Code Reviewer), Aglaia (Knowledge Keeper) | `.claude/agents/` |
-| Zamolxe (Orchestrator): a Python CLI that runs the 9 stages with headless `claude -p` | `orchestrator/`, stage table `sdlc/pipeline.yaml`, prompts `sdlc/prompts/` |
-| Guardrails: no `terraform apply`, no push or merge to `main`, no SSH, no unapproved external system | `.claude/settings.json`, `.claude/hooks/guard.py` |
-| Standards with rule IDs, followed by one agent and verified by another | `docs/standards/` (seeds to adapt) |
-| CI: orchestrator tests, secret scan, vulnerability scan, one required `ci` check | `.github/workflows/ci.yml` |
-| How it all fits together | `docs/automation-plan.md` |
+| macOS or Linux (WSL on Windows) | The orchestrator's lock; escalation pop-ups work on macOS only |
+| Git and GitHub CLI `gh` 2.40+, signed in (`gh auth login`) | Branches, PRs, issues |
+| Python 3.12+ and [uv](https://docs.astral.sh/uv/) | The orchestrator |
+| Node.js 20+ | BMAD and most web stacks |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code), signed in with a Claude subscription | Every agent step |
+| [Terraform](https://developer.hashicorp.com/terraform/install) 1.x | Stage 6 checks. Not needed if you remove the infrastructure stage (see [How automatic can it be?](#how-automatic-can-it-be)) |
+| Your app's tools, once stage 4 has chosen the stack (for example a JDK, Go, Docker, Playwright browsers) | The tests the agents run |
 
-## Start a new project
+You also need a machine that stays on: a full run takes from hours to several days, and pauses when your Claude plan's usage limit is reached. `docs/end-to-end-checklist.md` lists everything needed all the way to a deployed app: GitHub, cloud and external systems.
 
-You need these on the machine that runs the orchestrator, because the gates run their commands there, not in CI:
+### Steps
 
-| Tool | Needed for |
-|---|---|
-| Git and `gh` (signed in) | Branches, worktrees, PRs, issues |
-| Python 3.12+ and [uv](https://docs.astral.sh/uv/) | The orchestrator and its tests |
-| Node.js 20+ | Installing and updating BMAD (`npx bmad-method install`) |
-| Claude Code, signed in with a Claude subscription | Every agent step |
-| [Terraform](https://developer.hashicorp.com/terraform/install) 1.x | Stage 6: the `terraform_plan` gate runs `fmt`, `init -backend=false`, `validate` and `test` offline, so no cloud account is needed. Without `terraform` on `PATH` the gate fails and the stage escalates. If your product has no infrastructure, remove the `infra` stage from `sdlc/pipeline.yaml` and the `terraform_plan` list from `AGENTS.md` instead |
-| Your product's toolchain (for example a JDK, Node, Go, Playwright browsers, Docker) | The `tests` gate, once you add the product's commands to the `sdlc-commands` block in `AGENTS.md`. Install each tool before adding its command |
+1. **Create your repo** from this template: "Use this template" on GitHub, or `gh repo create my-app --template fsd-multiagent/agent-team-template --public --clone`. Make it public, or use a paid GitHub plan: auto-merge and branch rules need one.
+2. **Fill in the placeholders:** `python3 scripts/init_project.py --name my-app --owner <your-github-login>`. Only that login can start runs from GitHub issues. `python3 scripts/init_project.py --check` lists what is still to write.
+3. **Write the spec** in `docs/initial-spec.md`. It's the main input of the whole run. Put constraints first: what must never happen matters more to the agents than nice-to-haves. Not sure how to start? Open Claude Code in the repo and run `/bmad-forge-idea` or `/bmad-product-brief`: they work out the idea with you through a conversation.
+4. **Describe the product in two places:**
+   - the "Product" section at the top of `AGENTS.md`: one paragraph; every agent reads it on every step;
+   - `docs/source-register.md`: one row per external service or site the app will call, with Status `Proposed`. Leave the table empty if there are none.
 
-Use macOS or Linux (WSL on Windows). **For the whole way to a deployed app** (GitHub Actions policy, a protected `production` environment, the cloud account, Terraform state, OIDC identities, DNS, deploy access, external-system credentials), go through [`docs/end-to-end-checklist.md`](docs/end-to-end-checklist.md).
-
-1. **Create your repo** from this template ("Use this template" on GitHub, or `gh repo create my-app --template <this repo> --public --clone`). Use a public repo or a paid plan: auto-merge and rulesets need one.
-2. **Fill in the placeholders:** `python3 scripts/init_project.py --name my-app --owner <your-github-login>`. It sets the project name and makes you the only login allowed to start issue runs. `--check` lists what is left.
-3. **Write the spec:** `docs/initial-spec.md`, constraints first. This is the main input of the whole run.
-4. **Adapt the rest:**
-   - `AGENTS.md`: the "Product" section (every agent reads this file on every step; keep it short).
-   - `docs/standards/`: keep the generic rules, adapt the ones about external systems, and leave the TBD parts for Loredan (Architect).
-   - `docs/source-register.md`: one row per external system the product will call, Status `Proposed`. You approve each one later, by hand.
-   - `sdlc/pipeline.yaml`: `run_budget_usd` (estimated usage that stops a run), `max_parallel`, and optionally `default_model` and `default_effort`.
-5. **Check the factory:**
+   The standards in `docs/standards/` work as they are; the architect fills in the stack-specific parts.
+5. **Choose your settings** in `sdlc/pipeline.yaml`:
+   - `run_budget_usd`: the run stops when its estimated usage reaches this. 500 suits a small app.
+   - `max_parallel`: `1` is slower but avoids most merge conflicts and escalations. Recommended for a first project.
+6. **Check that everything works:**
    - `python3 .claude/hooks/test_guard.py`
-   - `cd orchestrator && uv run pytest -q && uv run ruff check`
-   - `uv run sdlc run --dry-run` (exit 0; fake agents, nothing billed)
-6. **Push the first commit yourself.** The guard stops agents, including Claude in your terminal, from pushing to `main`.
-7. **Set up GitHub:**
-   - Settings → General → turn on **Allow auto-merge**.
-   - Settings → Rules → new branch ruleset on the default branch: restrict deletions, block force pushes, require a pull request (0 approvals), require the `ci` status check, and leave "require branches to be up to date" off.
-   - Create the labels: `gh label create escalation`, `gh label create factory`, `gh label create owner-review`.
-   - In an organisation, check that its Actions policy allows the new repo (Organisation settings → Actions → General). Otherwise no workflow runs and no PR can pass `ci`.
-8. **Check the Claude sign-in:** keep "extra usage" credits off, so a plan limit pauses the run instead of buying credits. Unset `ANTHROPIC_API_KEY`; the preflight refuses to run with one unless `allow_api_key: true`.
-9. **Run:** in a separate terminal, `cd orchestrator && uv run sdlc run`. Watch with `uv run sdlc status`.
+   - `cd orchestrator && uv run pytest -q && uv run sdlc run --dry-run` (exit 0; fake agents, nothing billed)
+7. **Commit and push your setup to `main` yourself** (`git commit -am "Project setup" && git push`). Agents, and Claude Code itself, are blocked from pushing to `main`.
+8. **Set up GitHub** (repo Settings):
+   - General → turn on **Allow auto-merge**.
+   - Rules → Rulesets → new branch ruleset for the default branch: restrict deletions, block force pushes, require a pull request (0 approvals), require the status check `ci`, and leave "require branches to be up to date" off.
+   - Actions → make sure workflows are enabled. In an organisation, also check that the org's Actions policy allows the repo. Then open a test PR and confirm the `ci` check runs.
+   - Create the label for factory changes: `gh label create factory`. The orchestrator creates its other labels itself.
+9. **Check the Claude sign-in:**
+   - Turn "extra usage" off in your Claude account, so a usage limit pauses the run instead of buying credits.
+   - Make sure `ANTHROPIC_API_KEY` is not set; the orchestrator refuses to start with it.
+   - For long runs, `claude setup-token` creates a token that won't expire mid-run; export it as `CLAUDE_CODE_OAUTH_TOKEN`.
+10. **Start:** follow the next section.
 
-**Before stories start (important).** The tests gate runs only the commands in the `sdlc-commands` block of `AGENTS.md`, and only you can change that block. Your product's build and test commands don't exist until stage 4 picks the stack. So pause after the planning PR (stage 5) with `uv run sdlc pause`, add the commands in your own PR once their code is on `main`, and `uv run sdlc resume <run-id>`. Otherwise early stories merge with only the orchestrator's tests as a gate.
+## Run the SDLC, step by step
 
-## Day to day
+Once the spec is written and setup steps 4–9 are done. All commands run from `orchestrator/`.
 
-| You want to | Command (from `orchestrator/`, with `uv run`) |
+1. **Check once more that you're ready:**
+   - `python3 ../scripts/init_project.py --check` shows no placeholders left (only "to write by hand" lines for files you've decided to leave);
+   - `git status` is clean and `main` is pushed: the orchestrator refuses to start otherwise.
+2. **Start the run** in a terminal you can leave open (or in `tmux` or `screen`): `uv run sdlc run`. A preflight first checks `claude`, `git`, `gh`, your sign-ins and the clean checkout, and names anything missing.
+3. **Planning (stages 1–5) runs without you**, typically in one to a few hours. Follow it with `uv run sdlc status` in a second terminal. It ends with one PR holding the brief, PRD, UX, architecture and stories, which merges by itself.
+4. **When the planning PR merges, pause:** `uv run sdlc pause`. Read the PRD and the architecture under `_bmad-output/planning-artifacts/`. If something is wrong, fix the spec and ask Claude Code to run `/bmad-correct-course` before any code is written: that's far cheaper than fixing it later.
+5. **Resume until the first scaffold story merges** (`uv run sdlc resume <run-id>`; the run id is in `sdlc status`), then **pause again** and set up the test commands ([how](#setting-up-the-test-commands-after-planning)). Resume. Stories that started before your commands merged keep the old checks; with `max_parallel: 1` that's only the scaffold story itself.
+6. **Infrastructure (stage 6)**, if you kept it: when its PR merges, do the cloud setup and `terraform apply` whenever you're ready. Only deploying waits for it: the agents' own checks need no live cloud.
+7. **Stories run by themselves:** code, tests, reviews, merge, docs. Answer any `escalation` issue or `owner-review` PR as described in [Your decisions](#your-decisions-and-how-to-make-them). Each escalation stops only its own story; the others continue.
+8. **It's finished** when `uv run sdlc status` shows every scope `passed` and the command has exited with code 0 (2 means something is escalated or waits for you). Open the README section "Run it on your computer" that the agents wrote, and try the app.
+9. **Clean up** the story working copies in `../<repo>-worktrees/` (see [Things that go wrong](#things-that-go-wrong)).
+
+If your computer restarts or the terminal closes mid-run, nothing is lost: run `uv run sdlc resume <run-id>`.
+
+## During a run
+
+Check progress with `uv run sdlc status` from `orchestrator/`: stages, stories, rounds, budget, and anything waiting for you. GitHub shows the same work as PRs and issues; turn on notifications for the repo.
+
+| Command (from `orchestrator/`, with `uv run`) | What it does |
 |---|---|
-| See what is running, the budget, and what waits for you | `sdlc status [<run-id>]` |
-| Pause gracefully / stop now / continue | `sdlc pause`, `sdlc stop`, `sdlc resume <run-id>` |
-| Add one story or fix later | Write a GitHub issue with a fenced `yaml` block (`depends_on`, `touches`, `sources`, optional `acceptance`), then `sdlc story <issue>` or `sdlc fix <issue>` |
-| Change the factory itself | Label the issue `factory`; its PR comes labelled `owner-review` for you to merge |
-| See estimated cost per agent, stage or model | `sdlc usage --all --by agent` |
+| `sdlc status` | What is running, the budget, what waits for you |
+| `sdlc pause` | Finish the current agent steps, then stop. Nothing is lost |
+| `sdlc stop` | Stop now. Running steps are reset and redone later |
+| `sdlc resume <run-id>` | Continue a paused or escalated run (the run id is in `sdlc status`) |
+| `sdlc usage --all --by agent` | Estimated usage per agent, stage or model |
 
-Only one run holds the lock; other commands are queued and start when it ends. Exit codes: 0 passed, paused or queued; 1 error or refused; 2 escalated, blocked or awaiting you.
+Only one run works at a time. Another command is queued and starts when the current run ends.
 
-**Your decisions** (everything else is automatic):
+**On a Claude subscription the dollar figures are estimates, not charges.** The real limits are your plan's 5-hour and weekly usage windows. When a limit is reached, the run pauses and continues by itself after the reset. For scale: in the original project, 27 stories of a web app used about $390 of estimated usage over several days.
+
+## Your decisions, and how to make them
+
+The run stops and waits for you only at these points. When one needs a developer's judgement, open Claude Code in the repo (`claude`) and ask it. It can read the code, the logs and the verdicts.
 
 | When | What you do |
 |---|---|
-| An issue labelled `escalation` opens | Read the verdicts and logs it lists, fix the input (spec, story, config), then `sdlc resume <run-id>` |
-| A PR labelled `owner-review` opens | Review and merge or close it. Agents cannot change the factory, the gate commands or the guardrails without you |
-| A story needs an external system | Set its row in `docs/source-register.md` to `Approved YYYY-MM-DD`, in your own PR |
-| Infrastructure is ready | Run `terraform apply` yourself; agents only run offline checks |
-| The run stops on budget | Raise `run_budget_usd` in your own PR |
+| **The planning PR merges** (end of stage 5) | **The most important step:** set up the test commands. See below |
+| **An issue labelled `escalation` opens**: a step failed 3 times, or an agent found a real ambiguity | Ask Claude Code: *"Explain escalation issue #N in plain words and propose a fix."* The fix is usually a clearer spec, story or config. Commit it, then `sdlc resume <run-id>` |
+| **A PR labelled `owner-review` opens**: an agent proposes a change to the factory itself (orchestrator, pipeline, standards, CI workflows) | Ask Claude Code: *"Review PR #N: what does it change, why, and what is the risk?"* If you're unsure, close it: the run continues without the change |
+| **A story needs an external system** that isn't `Approved` | Decide whether the app may use it (its terms, your obligations). If so, set its Status to `Approved YYYY-MM-DD` in `docs/source-register.md` in your own commit. Agents can never do this |
+| **Infrastructure is written** (stage 6) | Set up the cloud side (`docs/end-to-end-checklist.md` section 3) and run `terraform apply` yourself. Agents only run offline checks |
+| **The run stops on budget** | Raise `run_budget_usd` in `sdlc/pipeline.yaml` in your own commit, then `sdlc resume <run-id>` |
 
-## Things that bit us
+### Setting up the test commands (after planning)
 
-- `sdlc resume` refuses a run whose `sdlc/pipeline.yaml` steps changed since it started. Merge pipeline changes between runs.
-- Parallel stories can take the same next ADR number; the second PR conflicts and escalates. Renumber by hand and resume.
-- Never run `gradlew --stop`, a broad `pkill` or similar while a run is live: it kills the gate processes in the story worktrees.
-- Each story gets a worktree in `../<repo>-worktrees/` (a few hundred MB with dependencies). Remove finished ones with `git worktree remove <path>`, then `git worktree prune`.
-- The guard reads Bash commands as text: a command that merely mentions a blocked domain or `terraform apply` is denied. Write content with a file tool or a script file.
-- On a subscription, the dollar figures are estimates; the real limits are the plan's 5-hour and weekly windows. In the original project, the first 27 stories of a web app used about $390 of estimated usage.
+The agents' code is checked by the commands in the `sdlc-commands` block of `AGENTS.md`. At the start that block holds only the orchestrator's own tests, because your app's stack doesn't exist yet. Only you can change the block, so agents can't weaken the checks on their own work.
 
-## Where the knowledge lives
+1. Wait until the first scaffold story has merged (the app builds), then run `uv run sdlc pause`. Stories that start before your change keep the old checks, so pause promptly.
+2. Ask Claude Code: *"Read the architecture and the code on main, and propose the build, lint and test commands for the `sdlc-commands` block in AGENTS.md. Each command must pass on main. Follow the rules above the block."*
+3. Check that each proposed command runs and passes in your terminal, then commit the change to `main` yourself.
+4. `uv run sdlc resume <run-id>`.
 
-| Layer | Where |
+If you skip this, stories still merge, but they are checked only by CI and the reviewers, not by your app's tests.
+
+## How automatic can it be?
+
+**Automatic already:** all planning, coding, testing and reviewing; merging story PRs; retrying failed checks (up to 3 rounds); pausing and continuing at usage limits; recording every decision.
+
+**Fewer stops, by deciding upfront:**
+
+| Decide before the run | Saves you |
 |---|---|
-| Rules | `AGENTS.md` (`CLAUDE.md` imports it), `docs/standards/`, and a `CLAUDE.md` per folder as the code grows |
-| Decisions | `docs/adr/` (the factory's own decisions are 0001–0005, 0019, 0021–0025; number yours from 0026) and the architecture spines in `_bmad-output/planning-artifacts/architecture/` |
-| Plans and run state | `_bmad-output/` (brief, PRD, UX, epics, sprint status, and `sdlc/runs/`) |
+| Approve every external system in `docs/source-register.md` and name them in the spec | Mid-run approvals |
+| A complete spec, with constraints and an "Open questions" section | Most escalations |
+| `max_parallel: 1` | Merge conflicts, and ADR-number clashes between stories |
+| A generous `run_budget_usd` | Budget stops |
+| No public hosting yet: remove the `infra` stage from `sdlc/pipeline.yaml` (the block from `- id: infra` to the next `- id:`) before the run, and run the app on your computer | All cloud setup and `terraform apply` |
 
-The orchestrator's design is its spine, `_bmad-output/planning-artifacts/architecture/architecture-orchestrator-2026-11-16/`. That spine, its reviews and the factory ADRs are kept as they were written, so some of them mention the original project's retailers.
+**Always yours:** what to build (the spec), legal and money decisions (external systems, cloud accounts), the test commands, and the final word when the agents are stuck. These stay with a person on purpose: they are the checks the agents can't be trusted to set for themselves.
 
-## Updating BMAD
+## After the first version
 
-Run `npx bmad-method install` again, then `python3 scripts/apply-persona-names.py` to restore the agent names (`--check` reports only).
+- **A new feature or a bug fix:** open a GitHub issue (written by you, the owner) with a short description and this block:
+
+  ````markdown
+  ```yaml
+  depends_on: []                  # stories that must be merged first, usually empty
+  touches: [web/src/]             # folders or files the change may touch
+  sources: []                     # external domains it calls; each must be Approved
+  acceptance:
+    - The order page shows the total including VAT
+  ```
+  ````
+
+  Then run `uv run sdlc story <issue-number>` (or `sdlc fix <issue-number>` for a bug). Not sure what to put in `touches`? Ask Claude Code to fill in the block from your description.
+- **A bigger change of direction:** update `docs/initial-spec.md` and run `/bmad-correct-course` in Claude Code. It updates the PRD, architecture and stories to match.
+- **Seeing the app:** the README section "Run it on your computer" that the agents write (requirement F-RUN in the spec template).
+
+## Things that go wrong
+
+| Symptom | What to do |
+|---|---|
+| `sdlc resume` refuses: the pipeline changed | Changes to `sdlc/pipeline.yaml` steps apply only to new runs. Merge them between runs |
+| Two stories created the same ADR number; a PR conflicts and escalates | Ask Claude Code to renumber the newer ADR on that branch, then `sdlc resume <run-id>`. `max_parallel: 1` avoids it |
+| A "learn" step escalates after a rebase conflict | Ask Claude Code to explain the escalation. Learn steps only update docs, so the usual fix is to rebase the learn branch onto `main` and keep `main`'s version where they conflict. Then `sdlc resume <run-id>` |
+| A PR never gets a `ci` check | Actions is off for the repo or the organisation (setup step 8) |
+| The disk fills up | Each story has a working copy in `../<repo>-worktrees/` (a few hundred MB). Remove finished ones with `git worktree remove <path>`, then `git worktree prune` |
+| A check fails although nothing is wrong | Don't run broad clean-up commands (`pkill`, stopping build daemons) while a run is live: the checks run in the background |
+| Claude Code refuses a harmless command | The guardrail reads commands as text, so a command that merely mentions `terraform apply` or an unapproved domain is blocked. Ask it to use a script file |
+
+## Reference
+
+| What | Where |
+|---|---|
+| All tools, accounts and credentials, up to a deployed app | `docs/end-to-end-checklist.md` |
+| The design: stages, agents, guardrails, your role | `docs/automation-plan.md` |
+| Agent rules, with IDs | `docs/standards/` |
+| Instructions every agent reads, and every orchestrator command and setting | `AGENTS.md` |
+| The agents | `.claude/agents/` (custom), `_bmad/custom/*.toml` (BMAD agents) |
+| The orchestrator | `orchestrator/`; stage table `sdlc/pipeline.yaml`; prompts `sdlc/prompts/` |
+| Decisions | `docs/adr/` (the factory's own: 0001–0005, 0019, 0021–0025; yours start at 0026) |
+| Plans and run history | `_bmad-output/` |
+
+The orchestrator's design document (`_bmad-output/planning-artifacts/architecture/architecture-orchestrator-2026-11-16/`) and the factory's ADRs are kept as written, so some mention the original project's retailers.
+
+**Updating BMAD:** run `npx bmad-method install`, then `python3 scripts/apply-persona-names.py` to restore the agent names.

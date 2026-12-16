@@ -54,3 +54,7 @@ Questions you want the PRD and the architecture to answer explicitly.
 ## 12. Success criteria
 
 How you will know it works: a demo script, measurable targets.
+
+Keep this requirement, so the agents tell you how to see the app:
+
+- **F-RUN:** The README has a "Run it on your computer" section with the exact commands to start the app locally, the URL to open, and example input. It is kept up to date with every change, and a test checks that its commands still work.
