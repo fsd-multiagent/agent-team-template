@@ -27,7 +27,9 @@ You need these on the machine that runs the orchestrator, because the gates run 
 | Node.js 20+ | Installing and updating BMAD (`npx bmad-method install`) |
 | Claude Code, signed in with a Claude subscription | Every agent step |
 | [Terraform](https://developer.hashicorp.com/terraform/install) 1.x | Stage 6: the `terraform_plan` gate runs `fmt`, `init -backend=false`, `validate` and `test` offline, so no cloud account is needed. Without `terraform` on `PATH` the gate fails and the stage escalates. If your product has no infrastructure, remove the `infra` stage from `sdlc/pipeline.yaml` and the `terraform_plan` list from `AGENTS.md` instead |
-| Your product's toolchain (for example a JDK, Node, Go) | The `tests` gate, once you add the product's commands to the `sdlc-commands` block in `AGENTS.md`. Install each tool before adding its command |
+| Your product's toolchain (for example a JDK, Node, Go, Playwright browsers, Docker) | The `tests` gate, once you add the product's commands to the `sdlc-commands` block in `AGENTS.md`. Install each tool before adding its command |
+
+Use macOS or Linux (WSL on Windows). **For the whole way to a deployed app** (GitHub Actions policy, a protected `production` environment, the cloud account, Terraform state, OIDC identities, DNS, deploy access, external-system credentials), go through [`docs/end-to-end-checklist.md`](docs/end-to-end-checklist.md).
 
 1. **Create your repo** from this template ("Use this template" on GitHub, or `gh repo create my-app --template <this repo> --public --clone`). Use a public repo or a paid plan: auto-merge and rulesets need one.
 2. **Fill in the placeholders:** `python3 scripts/init_project.py --name my-app --owner <your-github-login>`. It sets the project name and makes you the only login allowed to start issue runs. `--check` lists what is left.
@@ -46,6 +48,7 @@ You need these on the machine that runs the orchestrator, because the gates run 
    - Settings → General → turn on **Allow auto-merge**.
    - Settings → Rules → new branch ruleset on the default branch: restrict deletions, block force pushes, require a pull request (0 approvals), require the `ci` status check, and leave "require branches to be up to date" off.
    - Create the labels: `gh label create escalation`, `gh label create factory`, `gh label create owner-review`.
+   - In an organisation, check that its Actions policy allows the new repo (Organisation settings → Actions → General). Otherwise no workflow runs and no PR can pass `ci`.
 8. **Check the Claude sign-in:** keep "extra usage" credits off, so a plan limit pauses the run instead of buying credits. Unset `ANTHROPIC_API_KEY`; the preflight refuses to run with one unless `allow_api_key: true`.
 9. **Run:** in a separate terminal, `cd orchestrator && uv run sdlc run`. Watch with `uv run sdlc status`.
 

@@ -29,7 +29,8 @@ Make the app buildable, deployable and observable on the target the architecture
 
 ## How you work
 
-- Make each change small. Run `terraform fmt`, `terraform validate` and `terraform plan`. Put a summary of the plan in your final message: what it adds, changes and destroys.
+- Make each change small. Run the offline checks: `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` and `terraform test` with a mocked provider. You have no cloud credentials and no state backend, so a real `terraform plan` runs only in the CI plan workflow. Put a summary of what the change adds, changes and destroys in your final message.
+- Write `infra/README.md` with the owner's one-time bootstrap: the state backend to create, the OIDC identities (read-only for PR plans, write only in the protected `production` environment), and the exact repository variables and secrets the workflows read (`docs/end-to-end-checklist.md` section 3).
 - Name secrets by reference only, as GitHub secrets or OIDC settings. Never write their values.
 - When the architecture has a gap, stop and report it as an escalation. Do not invent a design decision. If you make a small decision on your own, record it as a draft ADR.
 

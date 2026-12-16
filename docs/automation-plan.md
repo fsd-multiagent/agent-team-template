@@ -79,4 +79,6 @@ BMAD personas are renamed through `_bmad/custom/<skill>.toml` (`agent.name`) and
 | `terraform apply` | It changes real cloud resources and costs money | Stage 6 ends at the offline checks. Deploying waits until you apply |
 | Escalations | A gate failed `max_rounds` times, or an agent hit a genuine ambiguity | That scope pauses until you fix the input and run `sdlc resume` |
 
+**Tools, accounts and credentials** for the whole way from spec to a deployed app: `docs/end-to-end-checklist.md`.
+
 **Once, during setup** (see `README.md`): set `owners`, `run_budget_usd`, `max_rounds` and `max_parallel`; prepare the GitHub repo (auto-merge, a ruleset requiring `ci`); sign in to Claude Code with a subscription and keep extra-usage credits off.
