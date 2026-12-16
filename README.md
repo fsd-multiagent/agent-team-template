@@ -70,11 +70,11 @@ You also need a machine that stays on: a full run takes from hours to several da
 6. **Check that everything works:**
    - `python3 .claude/hooks/test_guard.py`
    - `cd orchestrator && uv run pytest -q && uv run sdlc run --dry-run` (exit 0; fake agents, nothing billed)
-7. **Commit and push your setup to `main` yourself** (`git commit -am "Project setup" && git push`). Agents, and Claude Code itself, are blocked from pushing to `main`.
+7. **Commit and push your setup to `main` yourself** (`git commit -am "Project setup" && git push`), before step 8. Agents, and Claude Code itself, are blocked from pushing to `main`. Once the branch rules of step 8 are on, you can't push to `main` either: every later change of yours goes through a pull request you merge (see [Your own changes](#your-own-changes-go-through-a-pull-request)).
 8. **Set up GitHub** (repo Settings):
    - General → turn on **Allow auto-merge**.
    - Rules → Rulesets → new branch ruleset for the default branch: restrict deletions, block force pushes, require a pull request (0 approvals), require the status check `ci`, and leave "require branches to be up to date" off.
-   - Actions → make sure workflows are enabled. In an organisation, also check that the org's Actions policy allows the repo. Then open a test PR and confirm the `ci` check runs.
+   - Actions → make sure workflows are enabled. Then open a test PR (`git switch -c ci-test && git commit --allow-empty -m test && git push -u origin ci-test && gh pr create --fill`) and confirm the `ci` check runs; close it afterwards. No check at all usually means the repo is in an organisation whose Actions policy allows only selected repositories: an org admin adds the repo under the organisation's Settings → Actions → General. The repo's own Actions page can say "enabled" while this blocks it.
    - Create the label for factory changes: `gh label create factory`. The orchestrator creates its other labels itself.
 9. **Check the Claude sign-in:**
    - Turn "extra usage" off in your Claude account, so a usage limit pauses the run instead of buying credits.
@@ -90,13 +90,14 @@ Once the spec is written and setup steps 4–9 are done. All commands run from `
    - `python3 ../scripts/init_project.py --check` shows no placeholders left (only "to write by hand" lines for files you've decided to leave);
    - `git status` is clean and `main` is pushed: the orchestrator refuses to start otherwise.
 2. **Start the run** in a terminal you can leave open (or in `tmux` or `screen`): `uv run sdlc run`. A preflight first checks `claude`, `git`, `gh`, your sign-ins and the clean checkout, and names anything missing.
-3. **Planning (stages 1–5) runs without you**, typically in one to a few hours. Follow it with `uv run sdlc status` in a second terminal. It ends with one PR holding the brief, PRD, UX, architecture and stories, which merges by itself.
-4. **When the planning PR merges, pause:** `uv run sdlc pause`. Read the PRD and the architecture under `_bmad-output/planning-artifacts/`. If something is wrong, fix the spec and ask Claude Code to run `/bmad-correct-course` before any code is written: that's far cheaper than fixing it later.
-5. **Resume until the first scaffold story merges** (`uv run sdlc resume <run-id>`; the run id is in `sdlc status`), then **pause again** and set up the test commands ([how](#setting-up-the-test-commands-after-planning)). Resume. Stories that started before your commands merged keep the old checks; with `max_parallel: 1` that's only the scaffold story itself.
-6. **Infrastructure (stage 6)**, if you kept it: when its PR merges, do the cloud setup and `terraform apply` whenever you're ready. Only deploying waits for it: the agents' own checks need no live cloud.
-7. **Stories run by themselves:** code, tests, reviews, merge, docs. Answer any `escalation` issue or `owner-review` PR as described in [Your decisions](#your-decisions-and-how-to-make-them). Each escalation stops only its own story; the others continue.
-8. **It's finished** when `uv run sdlc status` shows every scope `passed` and the command has exited with code 0 (2 means something is escalated or waits for you). Open the README section "Run it on your computer" that the agents wrote, and try the app.
-9. **Clean up** the story working copies in `../<repo>-worktrees/` (see [Things that go wrong](#things-that-go-wrong)).
+3. **Planning (stages 1–5) runs without you**: about 20 minutes for a small app, a few hours for a large one. Follow it with `uv run sdlc status` in a second terminal. It ends with one PR holding the brief, PRD, UX, architecture and stories, which merges by itself.
+4. **When the planning PR merges, pause:** `uv run sdlc pause`. To avoid watching for it yourself, ask Claude Code in a second terminal: *"Watch this repo's PRs and run `uv run sdlc pause` in `orchestrator/` as soon as the planning PR (branch `sdlc/…`) merges."* The same works for the first story (branch `story/…`) in step 6. Read the PRD and the architecture under `_bmad-output/planning-artifacts/`. If something is wrong, fix the spec and ask Claude Code to run `/bmad-correct-course` before any code is written: that's far cheaper than fixing it later.
+5. **Merge the standards PR.** During architecture, Loredan (Architect) fills in the stack-specific rules of `docs/standards/`. Agents can't change the standards directly, so this always arrives as a PR labelled `owner-review` while planning goes on. Read it (or ask Claude Code to explain it) and merge it before the stories start: the reviewers check the code against those rules.
+6. **Resume until the first scaffold story merges** (`uv run sdlc resume <run-id>`; the run id is in `sdlc status`; about half an hour for a small app), then **pause again** and set up the test commands ([how](#setting-up-the-test-commands-after-the-first-story)). Resume. Stories that started before your commands merged keep the old checks; with `max_parallel: 1` that's only the scaffold story itself.
+7. **Infrastructure (stage 6)**, if you kept it: when its PR merges, do the cloud setup and `terraform apply` whenever you're ready. Only deploying waits for it: the agents' own checks need no live cloud.
+8. **Stories run by themselves:** code, tests, reviews, merge, docs. Answer any `escalation` issue or `owner-review` PR as described in [Your decisions](#your-decisions-and-how-to-make-them). Each escalation stops only its own story; the others continue.
+9. **It's finished** when `uv run sdlc status` shows every scope `passed` and the command has exited with code 0 (2 means something is escalated or waits for you). Open the README section "Run it on your computer" that the agents wrote, and try the app.
+10. **Clean up** the story working copies in `../<repo>-worktrees/` (see [Things that go wrong](#things-that-go-wrong)).
 
 If your computer restarts or the terminal closes mid-run, nothing is lost: run `uv run sdlc resume <run-id>`.
 
@@ -122,20 +123,25 @@ The run stops and waits for you only at these points. When one needs a developer
 
 | When | What you do |
 |---|---|
-| **The planning PR merges** (end of stage 5) | **The most important step:** set up the test commands. See below |
-| **An issue labelled `escalation` opens**: a step failed 3 times, or an agent found a real ambiguity | Ask Claude Code: *"Explain escalation issue #N in plain words and propose a fix."* The fix is usually a clearer spec, story or config. Commit it, then `sdlc resume <run-id>` |
+| **A standards PR opens** during architecture (always, labelled `owner-review`) | Merge it before the stories start. See [step 5](#run-the-sdlc-step-by-step) |
+| **The first story merges** (the app's skeleton) | **The most important step:** set up the test commands. See below |
+| **An issue labelled `escalation` opens**: a step failed 3 times, or an agent found a real ambiguity | Ask Claude Code: *"Explain escalation issue #N in plain words and propose a fix."* The fix is usually a clearer spec, story or config. Merge it through a PR, then `sdlc resume <run-id>` |
 | **A PR labelled `owner-review` opens**: an agent proposes a change to the factory itself (orchestrator, pipeline, standards, CI workflows) | Ask Claude Code: *"Review PR #N: what does it change, why, and what is the risk?"* If you're unsure, close it: the run continues without the change |
-| **A story needs an external system** that isn't `Approved` | Decide whether the app may use it (its terms, your obligations). If so, set its Status to `Approved YYYY-MM-DD` in `docs/source-register.md` in your own commit. Agents can never do this |
+| **A story needs an external system** that isn't `Approved` | Decide whether the app may use it (its terms, your obligations). If so, set its Status to `Approved YYYY-MM-DD` in `docs/source-register.md` through a PR you merge. Agents can never do this |
 | **Infrastructure is written** (stage 6) | Set up the cloud side (`docs/end-to-end-checklist.md` section 3) and run `terraform apply` yourself. Agents only run offline checks |
-| **The run stops on budget** | Raise `run_budget_usd` in `sdlc/pipeline.yaml` in your own commit, then `sdlc resume <run-id>` |
+| **The run stops on budget** | Raise `run_budget_usd` in `sdlc/pipeline.yaml` through a PR you merge, then `sdlc resume <run-id>` |
 
-### Setting up the test commands (after planning)
+### Your own changes go through a pull request
+
+The branch rules protect `main` from everyone, you included. To change a file (the spec, the test commands, the source register, a setting), ask Claude Code: *"Make this change on a new branch and open a pull request."* Then check the PR's `ci` and merge it on GitHub. Only you merge; Claude Code is blocked from merging.
+
+### Setting up the test commands (after the first story)
 
 The agents' code is checked by the commands in the `sdlc-commands` block of `AGENTS.md`. At the start that block holds only the orchestrator's own tests, because your app's stack doesn't exist yet. Only you can change the block, so agents can't weaken the checks on their own work.
 
 1. Wait until the first scaffold story has merged (the app builds), then run `uv run sdlc pause`. Stories that start before your change keep the old checks, so pause promptly.
 2. Ask Claude Code: *"Read the architecture and the code on main, and propose the build, lint and test commands for the `sdlc-commands` block in AGENTS.md. Each command must pass on main. Follow the rules above the block."*
-3. Check that each proposed command runs and passes in your terminal, then commit the change to `main` yourself.
+3. Ask it to run each command from the repo root and show you that it passes, then to open a pull request with the change. Merge it once `ci` is green.
 4. `uv run sdlc resume <run-id>`.
 
 If you skip this, stories still merge, but they are checked only by CI and the reviewers, not by your app's tests.
