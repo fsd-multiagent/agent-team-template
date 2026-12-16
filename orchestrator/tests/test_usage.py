@@ -62,7 +62,7 @@ def test_usage_per_agent_report(tmp_path, capsys):
     """AC-1: every role that ran is listed, and the total equals the run's spent."""
     runs = tmp_path / "runs"
     base = ["--repo", str(REPO), "--runs-dir", str(runs)]
-    assert cli.main([*base, "run", "--dry-run"]) == 0
+    assert cli.main([*base, "run", "--dry-run", "--pipeline", str(PIPELINE_PATH)]) == 0
     run_id = next(p.name for p in runs.iterdir() if p.is_dir())
     capsys.readouterr()
     assert cli.main([*base, "usage", run_id, "--by", "agent"]) == 0
